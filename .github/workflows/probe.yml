@@ -1,0 +1,32 @@
+name: probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run probe
+        run: |
+          python probe.py > probe-summary.json
+          cat probe-summary.json
+
+      - name: Upload redacted summary
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-summary
+          path: probe-summary.json
+          if-no-files-found: error
