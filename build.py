@@ -64,7 +64,7 @@ def channel_id(handle):
     if m: return m.group(1)
     raise ValueError("Channel ID unavailable")
 
-def episodes(section, name, handle, now):
+def episodes_rss(section, name, handle, now):
     cid = channel_id(handle)
     feed = ET.fromstring(fetch(
         f"{BASE}/feeds/videos.xml?channel_id={cid}", 1_000_000
@@ -96,6 +96,24 @@ def episodes(section, name, handle, now):
     return result
 
 
+def episodes(section,name,handle,now):
+    try: return episodes_rss(section,name,handle,now)
+    except Exception as e: print(f"RSS {name}: {e}; yt-dlp tab",file=sys.stderr)
+    opts={"quiet":True,"no_warnings":True,"skip_download":True,"extract_flat":True,"playlistend":15,"socket_timeout":15,"retries":0,"extractor_retries":0,"cachedir":False,"ignoreerrors":True}
+    with yt_dlp.YoutubeDL(opts) as ydl: info=ydl.extract_info(f"{BASE}/{handle}/videos",download=False)
+    out=[]; cutoff=now-timedelta(hours=48)
+    for e in (info.get("entries") or [])[:15]:
+        if not e: continue
+        vid=e.get("id") or ""
+        if not re.fullmatch(r"[\w-]{11}",vid): continue
+        if section!=2 and not KEYWORDS.search((e.get("title") or "")+" "+(e.get("description") or "")): continue
+        ts=e.get("timestamp") or e.get("release_timestamp")
+        posted=datetime.fromtimestamp(ts,UTC) if ts else now
+        if ts and posted<cutoff: continue
+        out.append((section,posted,name,vid))
+    print(f"Tab {name}: {len(out)}",file=sys.stderr)
+    return out
+
 def seconds(value):
     if isinstance(value, (int, float)) and math.isfinite(value) and value >= 0:
         return int(value)
@@ -125,7 +143,7 @@ def extract(vid):
         start = seconds(chapter.get("start_time"))
         if start is not None and (not duration or start < duration):
             chapters.append(start)
-    return duration, chapters
+    return duration, chapters, info.get('timestamp') or info.get('release_timestamp')
 
 
 def metadata(vid):
@@ -140,7 +158,7 @@ def metadata(vid):
         )
         return json.loads(proc.stdout)
     except (subprocess.SubprocessError, OSError, ValueError):
-        return None, []
+        return None, [], None
 
 
 def timestamp(dt):
@@ -154,7 +172,8 @@ def runtime(total):
 
 
 def card(posted, name, vid):
-    duration, chapters = metadata(vid)
+    duration, chapters, ts = metadata(vid)
+    if ts: posted=datetime.fromtimestamp(ts,UTC)
     url = f"{BASE}/watch?v={vid}"
     details = timestamp(posted)
     if duration:
