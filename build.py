@@ -99,10 +99,10 @@ def episodes_rss(section, name, handle, now):
 def episodes(section,name,handle,now):
     try: return episodes_rss(section,name,handle,now)
     except Exception as e: print(f"RSS {name}: {e}; yt-dlp tab",file=sys.stderr)
-    opts={"quiet":True,"no_warnings":True,"skip_download":True,"extract_flat":True,"playlistend":15,"socket_timeout":15,"retries":0,"extractor_retries":0,"cachedir":False,"ignoreerrors":True}
+    opts={"quiet":True,"no_warnings":True,"skip_download":True,"extract_flat":True,"playlistend":40,"socket_timeout":15,"retries":0,"extractor_retries":0,"cachedir":False,"ignoreerrors":True}
     with yt_dlp.YoutubeDL(opts) as ydl: info=ydl.extract_info(f"{BASE}/{handle}/videos",download=False)
     out=[]; cutoff=now-timedelta(hours=48)
-    for e in (info.get("entries") or [])[:15]:
+    for e in (info.get("entries") or [])[:40]:
         if not e: continue
         vid=e.get("id") or ""
         if not re.fullmatch(r"[\w-]{11}",vid): continue
@@ -110,7 +110,8 @@ def episodes(section,name,handle,now):
         ts=e.get("timestamp") or e.get("release_timestamp")
         posted=datetime.fromtimestamp(ts,UTC) if ts else now
         if ts and posted<cutoff: continue
-        out.append((section,posted,name,vid))
+        out.append((section,posted if ts else None,name,vid))
+        if section==2 and len(out)>=3: break
     print(f"Tab {name}: {len(out)}",file=sys.stderr)
     return out
 
@@ -131,11 +132,11 @@ def extract(vid):
         "extractor_retries": 0,
         "fragment_retries": 0,
         "file_access_retries": 0,
-        "cachedir": False,
+        "cachedir": False, "ignore_no_formats_error": True,
     }
     with yt_dlp.YoutubeDL(options) as ydl:
         info = ydl.extract_info(
-            f"{BASE}/watch?v={vid}", download=False, process=False
+            f"{BASE}/watch?v={vid}", download=False
         )
     duration = seconds(info.get("duration"))
     chapters = []
@@ -175,7 +176,7 @@ def card(posted, name, vid):
     duration, chapters, ts = metadata(vid)
     if ts: posted=datetime.fromtimestamp(ts,UTC)
     url = f"{BASE}/watch?v={vid}"
-    details = timestamp(posted)
+    details = timestamp(posted) if posted else "Recent"
     if duration:
         details += f" · {runtime(duration)}"
     parts = [
@@ -243,7 +244,7 @@ def build():
             failed = True
             print(f"Skipped {name}: {type(error).__name__}: {error}", file=sys.stderr)
 
-    items.sort(key=lambda item: (item[0], -item[1].timestamp()))
+    items.sort(key=lambda item: (item[0], -(item[1].timestamp() if item[1] else 0)))
     seen = set()
     groups = [[] for _ in SECTIONS]
     for section, posted, name, vid in items:
@@ -257,7 +258,7 @@ def build():
     body = []
     for heading, group in zip(SECTIONS, groups):
         if group:
-            group.sort(key=lambda item: item[0], reverse=True)
+            group.sort(key=lambda item: item[0].timestamp() if item[0] else 0, reverse=True)
             body.append(f"<section><h2>{esc(heading)}</h2>")
             body.extend(card(*item) for item in group)
             body.append("</section>")
