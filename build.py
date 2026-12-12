@@ -38,8 +38,7 @@ def esc(value):
 
 def fetch(url, limit):
     req = Request(url, headers={
-        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-                      "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "User-Agent": "Mozilla/5.0 (compatible; LakersCentralFeedProbe/1.0)",
         "Accept-Language": "en-US,en;q=0.9",
         "Accept-Encoding": "identity",
     })
@@ -51,7 +50,7 @@ def fetch(url, limit):
 
 
 def channel_id(handle):
-    page = fetch(f"{BASE}/{handle}", 4_000_000).decode("utf-8", "replace")
+    page = fetch(f"{BASE}/{handle}", 8_000_000).decode("utf-8", "replace")
     patterns = (
         r'feeds/videos\.xml\?channel_id=(UC[\w-]{22})(?![\w-])',
         r'"externalId"\s*:\s*"(UC[\w-]{22})"',
@@ -223,7 +222,7 @@ def build():
             items.extend(episodes(section, name, handle, now))
         except Exception as error:
             failed = True
-            print(f"Skipped {name}: {type(error).__name__}", file=sys.stderr)
+            print(f"Skipped {name}: {type(error).__name__}: {error}", file=sys.stderr)
 
     items.sort(key=lambda item: (item[0], -item[1].timestamp()))
     seen = set()
