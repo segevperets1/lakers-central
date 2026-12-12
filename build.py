@@ -50,19 +50,19 @@ def fetch(url, limit):
 
 
 def channel_id(handle):
-    page = fetch(f"{BASE}/{handle}", 8_000_000).decode("utf-8", "replace")
-    patterns = (
-        r'feeds/videos\.xml\?channel_id=(UC[\w-]{22})(?![\w-])',
-        r'"externalId"\s*:\s*"(UC[\w-]{22})"',
-        r'<meta\s+itemprop="channelId"\s+content="(UC[\w-]{22})"',
-        r'<link\s+rel="canonical"\s+href="https://www\.youtube\.com/channel/(UC[\w-]{22})"',
-    )
-    for pattern in patterns:
-        match = re.search(pattern, page, re.ASCII)
-        if match:
-            return match.group(1)
+    try:
+        opts={"quiet":True,"no_warnings":True,"skip_download":True,"extract_flat":True,"playlistend":1,"socket_timeout":10,"retries":0,"extractor_retries":0,"cachedir":False}
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info=ydl.extract_info(f"{BASE}/{handle}",download=False)
+        for k in ("channel_id","id","uploader_id"):
+            v=info.get(k) or ""
+            if re.fullmatch(r"UC[\w-]{22}",v): return v
+    except Exception as e:
+        print(f"yt-dlp resolve {handle}: {type(e).__name__}",file=sys.stderr)
+    page=fetch(f"{BASE}/{handle}",8_000_000).decode("utf-8","replace")
+    m=re.search(r'"externalId"\s*:\s*"(UC[\w-]{22})"',page)
+    if m: return m.group(1)
     raise ValueError("Channel ID unavailable")
-
 
 def episodes(section, name, handle, now):
     cid = channel_id(handle)
